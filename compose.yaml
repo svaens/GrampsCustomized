@@ -1,0 +1,60 @@
+name: grampscustomized
+
+services:
+  grampsweb: &grampsweb
+    image: ${GRAMPS_IMAGE:-ghcr.io/gramps-project/grampsweb:latest}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAMPS_PORT:-5055}:5000"
+    environment:
+      GRAMPSWEB_TREE: ${GRAMPS_TREE:-Family Tree}
+      GRAMPSWEB_BASE_URL: ${GRAMPS_BASE_URL:-https://vanmedia1.fritz.box:8443}
+      GRAMPSWEB_CELERY_CONFIG__broker_url: redis://redis:6379/0
+      GRAMPSWEB_CELERY_CONFIG__result_backend: redis://redis:6379/0
+      GRAMPSWEB_RATELIMIT_STORAGE_URI: redis://redis:6379/1
+      GRAMPSWEB_DISABLE_TELEMETRY: "true"
+    depends_on:
+      - redis
+    volumes:
+      - users:/app/users
+      - index:/app/indexdir
+      - thumbnails:/app/thumbnail_cache
+      - cache:/app/cache
+      - secret:/app/secret
+      - database:/root/.gramps/grampsdb
+      - media:/app/media
+      - ./resources:/app/media/resources
+      - temporary:/tmp
+
+  worker:
+    <<: *grampsweb
+    ports: []
+    depends_on:
+      - redis
+    command: celery -A gramps_webapi.celery worker --loglevel=INFO --concurrency=2
+
+  redis:
+    image: docker.io/valkey/valkey:8-alpine
+    restart: unless-stopped
+
+  https:
+    image: nginx:1.27-alpine
+    profiles: [https]
+    restart: unless-stopped
+    ports:
+      - "${GRAMPS_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${GRAMPS_CERT_DIR:-./certs}:/etc/nginx/certs:ro
+    depends_on:
+      - grampsweb
+
+volumes:
+  users:
+  index:
+  thumbnails:
+  cache:
+  secret:
+  database:
+  media:
+  temporary:

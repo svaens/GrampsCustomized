@@ -1,0 +1,9 @@
+.env
+*.gramps
+*.gpkg
+*.ged
+certs/
+*.zip
+__pycache__/
+resources/
+backups/
